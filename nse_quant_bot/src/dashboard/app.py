@@ -147,17 +147,17 @@ def main() -> None:
     col3, col4 = st.columns(2)
     with col3:
         st.subheader("Recent Trades")
-        st.dataframe(trades.head(200), use_container_width=True)
+        st.dataframe(trades.head(200), width='stretch')
     with col4:
         st.subheader("Rejection Reasons")
         if not rejs.empty and "reason" in rejs.columns:
             st.bar_chart(rejs["reason"].value_counts().head(15))
-            st.dataframe(rejs.head(200), use_container_width=True)
+            st.dataframe(rejs.head(200), width='stretch')
         else:
             st.info("No rejections logged.")
 
     st.subheader("Recent Fills")
-    st.dataframe(fills.head(200), use_container_width=True)
+    st.dataframe(fills.head(200), width='stretch')
 
     st.markdown("---")
     st.markdown("**Reports**")
