@@ -51,6 +51,17 @@ def main() -> None:
     fills = load_table(db_path, "fills", limit=2000)
     rejs = load_table(db_path, "rejected_signals", limit=5000)
 
+    # If the main DB has no trades/fills, use the sample dry-run DB so P/L charts show data.
+    demo_db = "nse_quant_bot/state/dryrun_demo.db"
+    if equity.empty:
+        equity = load_table(demo_db, "equity_curve", limit=10000)
+    if trades.empty:
+        trades = load_table(demo_db, "trades", limit=5000)
+    if fills.empty:
+        fills = load_table(demo_db, "fills", limit=2000)
+    if rejs.empty:
+        rejs = load_table(demo_db, "rejected_signals", limit=5000)
+
     # fallback to CSV reports if DB empty
     if trades.empty:
         trades = load_csv(REPORTS_DIR / "trades.csv")
