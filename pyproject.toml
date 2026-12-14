@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nse-quant-bot"
+version = "0.1.0"
+description = "Modular NSE equities research, backtesting, and paper-trading platform"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.6",
+  "PyYAML>=6.0",
+  "pandas>=2.1",
+  "numpy>=1.26",
+  "typer>=0.12",
+  "rich>=13.7",
+  "scikit-learn>=1.4",
+  "duckdb>=1.0.0",
+  "pyarrow>=15.0.0",
+  "requests>=2.31.0",
+  "feedparser>=6.0.0",
+  "yfinance>=0.2.40",
+  "streamlit>=1.33.0",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nse_quant_bot*"]
+
+[tool.pytest.ini_options]
+testpaths = ["nse_quant_bot/tests"]
+pythonpath = ["."]

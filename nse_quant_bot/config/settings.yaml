@@ -1,0 +1,61 @@
+capital:
+  initial: 500000
+  currency: INR
+
+market:
+  timezone: Asia/Kolkata
+  pre_open_start: "09:00"
+  open: "09:15"
+  mis_squareoff: "15:15"
+  close: "15:30"
+  trading_days: [0,1,2,3,4]  # Mon-Fri
+  holidays: []
+
+execution:
+  product_default: MIS  # MIS or CNC
+  max_orders_per_second: 9
+  order_price_protection_pct: 0.25
+  default_order_ttl_bars: 1
+
+risk:
+  risk_per_trade_pct: 1.0
+  max_position_equity_pct: 20.0
+  max_concurrent_positions: 5
+  max_sector_exposure_pct: 30.0
+  max_pairwise_correlation: 0.75
+  max_portfolio_heat_pct: 5.0
+  daily_profit_target_pct: 2.0
+  daily_max_loss_pct: 1.5
+  max_consecutive_losses: 3
+  breakeven_r: 1.0
+  trailing_atr_mult: 2.0
+  tightened_trail_atr_mult: 0.5
+  time_stop_bars: 12
+  atr_period: 14
+  slippage_atr_pct: 0.10
+  slippage_volume_impact_pct: 0.05
+
+costs:
+  brokerage_pct: 0.0003          # 0.03%
+  brokerage_flat_max: 20.0        # INR per order
+  stt_intraday_sell_pct: 0.00025  # 0.025% on sell
+  stt_delivery_pct: 0.001         # 0.1% on buy & sell (delivery)
+  exchange_txn_pct: 0.0000297     # NSE equity ~0.00297%
+  sebi_turnover_pct: 0.000001     # 0.0001%
+  stamp_duty_buy_pct: 0.00015     # 0.015% buy side
+  gst_pct: 0.18                   # on brokerage + exchange + sebi
+
+data:
+  cache_dir: data_cache
+  sqlite_path: nse_quant_bot/state/trading_state.db
+  telemetry_dir: nse_quant_bot/reports
+  adjusted: true
+
+alerts:
+  telegram_webhook: ""
+  discord_webhook: ""
+  enabled: false
+
+dashboard:
+  host: "127.0.0.1"
+  port: 8501

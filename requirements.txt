@@ -1,0 +1,16 @@
+pydantic>=2.6
+PyYAML>=6.0
+pandas>=2.1
+numpy>=1.26
+typer>=0.12
+rich>=13.7
+scikit-learn>=1.4
+duckdb>=1.0.0
+pyarrow>=15.0.0
+requests>=2.31.0
+feedparser>=6.0.0
+yfinance>=0.2.40
+streamlit>=1.33.0
+matplotlib>=3.8
+pytest>=8.0
+pytest-asyncio>=0.23

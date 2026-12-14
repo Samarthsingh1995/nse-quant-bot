@@ -1,0 +1,70 @@
+defaults:
+  profit_stop_mode: FLATTEN_AND_HALT   # FLATTEN_AND_HALT | BLOCK_NEW_AND_TRAIL
+  daily_profit_target_pct: 2.0
+  daily_max_loss_pct: 1.5
+  use_ml_filter: true
+  ml_prob_threshold: 0.55
+
+regime_allocations:
+  TRENDING_UP:
+    trend_momentum: 0.35
+    orb_vwap: 0.25
+    vwap_pullback: 0.25
+    mean_reversion: 0.05
+    pairs_stat_arb: 0.10
+  TRENDING_DOWN:
+    trend_momentum: 0.10
+    orb_vwap: 0.10
+    vwap_pullback: 0.10
+    mean_reversion: 0.20
+    pairs_stat_arb: 0.50
+  RANGING:
+    trend_momentum: 0.05
+    orb_vwap: 0.10
+    vwap_pullback: 0.10
+    mean_reversion: 0.45
+    pairs_stat_arb: 0.30
+  HIGH_VOLATILITY:
+    trend_momentum: 0.10
+    orb_vwap: 0.15
+    vwap_pullback: 0.10
+    mean_reversion: 0.15
+    pairs_stat_arb: 0.50
+
+strategies:
+  trend_momentum:
+    enabled: true
+    ema_fast: 9
+    ema_mid: 21
+    ema_slow: 50
+    adx_min: 25
+    volume_surge_mult: 1.5
+    atr_period: 14
+  mean_reversion:
+    enabled: true
+    bb_period: 20
+    bb_std: 2.0
+    rsi_period: 14
+    rsi_oversold: 30
+    rsi_overbought: 70
+    zscore_entry: 2.0
+  orb_vwap:
+    enabled: true
+    opening_range_minutes: 30
+    atr_period: 14
+    atr_expansion_mult: 1.0
+  vwap_pullback:
+    enabled: true
+    vwap_pullback_pct: 0.3
+    volume_contraction: 0.8
+    volume_expansion: 1.2
+  pairs_stat_arb:
+    enabled: true
+    lookback: 60
+    entry_z: 2.0
+    exit_z: 0.5
+    max_half_life_days: 20
+
+ensemble:
+  rolling_sharpe_window: 30
+  min_strategy_weight: 0.05

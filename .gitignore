@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+data_cache/
+nse_quant_bot/state/*.db
+nse_quant_bot/reports/*.csv
+nse_quant_bot/reports/*.html
+nse_quant_bot/models/*.joblib
+.pytest_cache/
