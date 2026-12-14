@@ -123,17 +123,27 @@ class PaperBroker:
             ledger.cash += -sign * fill.price * fill.quantity - fill.fees
             return
 
-        # Opposite side -> reduce/close
+        # Opposite side -> reduce/close (and optionally flip remainder)
         close_qty = min(pos.quantity, fill.quantity)
+        rem_qty = fill.quantity - close_qty
+        total_qty = max(fill.quantity, 1)
+        close_fees = fill.fees * (close_qty / total_qty)
+        rem_fees = fill.fees - close_fees
         if pos.side == Side.BUY:
             gross = (fill.price - pos.avg_entry_price) * close_qty
+            # sell proceeds credited, close fees debited
+            ledger.cash += fill.price * close_qty - close_fees
         else:
             gross = (pos.avg_entry_price - fill.price) * close_qty
-        net = gross - fill.fees
+            # buy cost debited, close fees debited
+            ledger.cash += -fill.price * close_qty - close_fees
+        net = gross - close_fees
         ledger.realized_pnl += net
-        ledger.cash += (fill.price * close_qty if pos.side == Side.SELL else -fill.price * close_qty) + (pos.avg_entry_price * close_qty if pos.side == Side.BUY else 0)
-        # simpler cash handling for P&L settlement
-        ledger.cash += gross - fill.fees
+
+        # Any quantity beyond the closed position opens a new opposite-side position.
+        if rem_qty > 0:
+            sign = 1 if fill.side == Side.BUY else -1
+            ledger.cash += -sign * fill.price * rem_qty - rem_fees
 
         trade = TradeLog(
             trade_id=str(uuid.uuid4()),
@@ -145,7 +155,7 @@ class PaperBroker:
             entry_price=pos.avg_entry_price,
             exit_price=fill.price,
             gross_pnl=round(gross, 4),
-            fees=round(fill.fees, 4),
+            fees=round(close_fees, 4),
             net_pnl=round(net, 4),
             r_multiple=None,
             strategy=pos.strategy,

@@ -101,7 +101,7 @@ python main.py train-ml --strategy ensemble --symbol RELIANCE.NS --interval 15m 
 
 Saves a model under `nse_quant_bot/models/`.
 
-### 3) Run backtest
+### 3) Run backtest (real cached market data)
 
 ```bash
 python main.py backtest \
@@ -112,12 +112,34 @@ python main.py backtest \
   --profit-mode FLATTEN_AND_HALT \
   --profit-target 2.0 \
   --max-loss 1.5 \
-  --use-ml false
+  --use-ml \
+  --ml-model nse_quant_bot/models/ensemble_reliance_15m_meta.joblib
 ```
 
 Outputs:
 - Rich summary in terminal (incl. alpha vs `^NSEI`)
 - `nse_quant_bot/reports/tear_sheet.html`
+- `nse_quant_bot/state/telemetry.db` (equity, trades, fills, rejections)
+
+### 4) Dry run with sample capital (quick P/L proof)
+
+```bash
+./run_dry_run.sh
+# or
+CAPITAL=500000 UNIVERSE=RELIANCE.NS,INFY.NS,HDFCBANK.NS,ITC.NS,LT.NS INTERVAL=15m BARS=500 ./run_dry_run.sh
+```
+
+Shows starting capital, ending equity, net/gross P/L, fees, win/loss counts, and writes `nse_quant_bot/reports/dry_run_tear_sheet.html`.
+
+### 5) Start UI dashboard (graphs)
+
+```bash
+./run_ui.sh
+# or
+streamlit run nse_quant_bot/src/dashboard/app.py
+```
+
+Dashboard shows equity curve, drawdown, cumulative/per-trade P/L, strategy/symbol attribution, trades, fills, and rejection reasons (from `nse_quant_bot/state/telemetry.db` / reports).
 - `nse_quant_bot/reports/trades.csv`
 - `nse_quant_bot/reports/rejected_signals.csv`
 - `nse_quant_bot/state/telemetry.db` (SQLite)
@@ -212,3 +234,23 @@ Covered by tests:
 ## Disclaimer
 
 This software is for educational/research use. Market data, slippage, fills, and corporate-action handling can differ from live conditions. Past backtest performance is not indicative of future results.
+
+## How P/L is calculated (real-data backtest)
+
+- Data source: yfinance NSE (`.NS`) OHLCV bars, adjusted prices, cached locally in `data_cache/` as Parquet.
+- Backtest realism: signal on bar close (`t`), fill at next bar open (`t+1`) + slippage model; MPP/limit protection; SEBI-style rate limit; idempotent client order IDs.
+- Costs included (Indian equities): brokerage cap, STT (MIS/CNC aware), exchange txn, SEBI fee, stamp duty, GST.
+- P/L:
+  - `gross_pnl = (exit - entry) * qty * side_sign`
+  - `net_pnl = gross_pnl - fees` (fees include modeled charges/slippage impact)
+  - Equity curve is marked from simulated cash + positions; metrics include max drawdown, Sharpe/Sortino/Calmar, PF, expectancy, and alpha vs `^NSEI` buy-and-hold.
+- This is a **paper simulation** on real historical bars, not a guarantee of live performance.
+
+## "Big-firm style" safeguards included
+
+- Event-driven pipeline and audit logs (orders/fills/rejections/equity in SQLite + CSV)
+- Purged walk-forward + embargo for ML meta-labeling (leakage control)
+- Risk engine: 1% risk sizing, ATR stops, vol targeting, Kelly cap, sector/correlation/heat limits
+- Circuit breakers: daily +2% profit halt, -1.5% max-loss halt, consecutive-loss pause, panic kill
+- Execution realism: next-bar fills, MPP limit protection, rate limit, idempotent order IDs
+- Stress tests: Monte Carlo trade reshuffle + friction sensitivity (1x/2x/3x costs)
