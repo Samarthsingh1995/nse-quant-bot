@@ -74,6 +74,8 @@ backtest_fast() {
     --profit-mode FLATTEN_AND_HALT \
     --profit-target 2.0 \
     --max-loss 1.5 \
+    --offline \
+    --bars 600 \
     --use-ml \
     --ml-model nse_quant_bot/models/ensemble_reliance_15m_meta.joblib
 }

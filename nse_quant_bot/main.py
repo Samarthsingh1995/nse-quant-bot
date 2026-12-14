@@ -13,6 +13,7 @@ from nse_quant_bot.src.core.models import ProfitStopMode, Product
 from nse_quant_bot.src.data.market_feed import MarketFeed
 from nse_quant_bot.src.data.cache_store import CacheStore
 from nse_quant_bot.src.data.data_validator import DataValidator
+from nse_quant_bot.src.data.sentiment_gate import SentimentResult
 from nse_quant_bot.src.analytics.telemetry_db import TelemetryDB
 from nse_quant_bot.src.analytics.reporter import Reporter
 from nse_quant_bot.src.analytics.stress_tester import StressTester
@@ -95,8 +96,14 @@ def backtest(
     use_ml: bool = False,
     ml_model: Optional[str] = None,
     days: int = 60,
+    bars: int = 0,
+    offline: bool = False,
 ):
-    """Run event-driven backtest and generate tear sheet."""
+    """Run event-driven backtest and generate tear sheet.
+
+    bars > 0 limits each symbol to its last N cached bars (fast smoke test).
+    offline skips network sentiment and cache-miss fetching (cached data only).
+    """
     cfg = _cfg()
     feed = _feed()
     symbols = _symbols_for_universe(universe, cfg)
@@ -104,14 +111,18 @@ def backtest(
     data: dict[str, pd.DataFrame] = {}
     for sym in symbols:
         df = feed.cache.load(sym, interval)
-        if df.empty:
+        if df.empty and not offline:
             try:
                 df = feed.fetch(sym, interval=interval, days=days, use_cache=True)
             except Exception:
                 continue
+        if df.empty:
+            continue
+        if bars > 0 and len(df) > bars:
+            df = df.tail(bars).reset_index(drop=True)
         data[sym] = df
     bench = feed.cache.load(cfg.universe.get("benchmark", "^NSEI"), "1d")
-    if bench.empty:
+    if bench.empty and not offline:
         try:
             bench = feed.fetch(cfg.universe.get("benchmark", "^NSEI"), interval="1d", days=max(days, 120), use_cache=True)
         except Exception:
@@ -130,6 +141,11 @@ def backtest(
 
     telemetry = TelemetryDB("nse_quant_bot/state/telemetry.db", "nse_quant_bot/reports")
     engine = BacktestEngine(cfg.settings, cfg.universe, cfg.strategies)
+    if offline:
+        # Skip RSS/network calls entirely for deterministic offline backtests.
+        engine.sentiment_gate.assess = lambda symbol, now=None, use_cache_minutes=10: SentimentResult(
+            symbol=symbol, score=0.0, label="neutral", headlines=[], blocked=False, reason="OFFLINE"
+        )
     result = engine.run(
         data_by_symbol=data,
         benchmark_df=bench,
