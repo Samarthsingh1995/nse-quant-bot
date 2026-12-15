@@ -70,6 +70,12 @@ class TelemetryDB:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     timestamp TEXT, symbol TEXT, strategy TEXT, ml_prob REAL, accepted INTEGER, meta_json TEXT
                 );
+                CREATE TABLE IF NOT EXISTS trade_plans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT, symbol TEXT, side TEXT, entry REAL, stop_loss REAL,
+                    target REAL, quantity INTEGER, notional REAL, risk_inr REAL, score REAL,
+                    reason TEXT, status TEXT DEFAULT 'PLANNED', meta_json TEXT
+                );
                 """
             )
 
@@ -145,6 +151,30 @@ class TelemetryDB:
             conn.execute(
                 """INSERT INTO ml_scores(timestamp,symbol,strategy,ml_prob,accepted,meta_json) VALUES (?,?,?,?,?,?)""",
                 (timestamp.isoformat(), symbol, strategy, ml_prob, int(accepted), json.dumps(meta or {}, default=str)),
+            )
+
+    def log_trade_plan(self, plan: dict[str, Any], status: str = "PLANNED") -> None:
+        """Persist a reviewable trade plan (no order is sent here)."""
+        with self._conn() as conn:
+            conn.execute(
+                """INSERT INTO trade_plans
+                   (created_at,symbol,side,entry,stop_loss,target,quantity,notional,risk_inr,score,reason,status,meta_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    str(plan.get("created_at") or datetime.now().isoformat()),
+                    plan.get("symbol"),
+                    plan.get("side", "BUY"),
+                    plan.get("entry", plan.get("price")),
+                    plan.get("stop_loss"),
+                    plan.get("target"),
+                    plan.get("quantity"),
+                    plan.get("notional"),
+                    plan.get("risk_inr"),
+                    plan.get("score"),
+                    plan.get("reason"),
+                    status,
+                    json.dumps({k: v for k, v in plan.items() if k not in {"created_at", "symbol", "side", "entry", "price", "stop_loss", "target", "quantity", "notional", "risk_inr", "score", "reason"}}, default=str),
+                ),
             )
 
     def _append_csv(self, name: str, row: dict[str, Any]) -> None:

@@ -43,8 +43,13 @@ def main() -> None:
     db_path = st.sidebar.text_input("Telemetry DB", DB_DEFAULT)
     st.sidebar.markdown("---")
     st.sidebar.markdown("**Quick actions**")
-    st.sidebar.code("python main.py backtest --universe RELIANCE.NS,INFY.NS,HDFCBANK.NS,ITC.NS,LT.NS --interval 15m --capital 500000 --use-ml --ml-model nse_quant_bot/models/ensemble_reliance_15m_meta.joblib", language="bash")
+    st.sidebar.code("python main.py plan --universe RELIANCE.NS,INFY.NS,HDFCBANK.NS,ITC.NS,LT.NS --interval 15m --capital 500000 --risk 5000 --min-score 0.40", language="bash")
+    st.sidebar.code("python main.py backtest --universe RELIANCE.NS,INFY.NS,HDFCBANK.NS,ITC.NS,LT.NS --interval 15m --capital 500000 --product CNC", language="bash")
     st.sidebar.code("streamlit run nse_quant_bot/src/dashboard/app.py", language="bash")
+
+    plans = load_table(db_path, "trade_plans", limit=500)
+    if plans.empty:
+        plans = load_csv(REPORTS_DIR / "trade_plan.csv")
 
     trades = load_table(db_path, "trades", limit=5000)
     equity = load_table(db_path, "equity_curve", limit=10000)
@@ -95,6 +100,20 @@ def main() -> None:
         c6.metric("Win Rate", f"{win_rate:.1f}%")
     else:
         st.info("No trades found yet. Run a backtest first.")
+
+    # Delivery trade plans (research output; no order is sent by `plan`)
+    st.subheader("Delivery Trade Plans (CNC, research only)")
+    if not plans.empty:
+        p = plans.copy()
+        if "created_at" in p.columns:
+            p = p.sort_values("created_at", ascending=False)
+        if "risk_inr" in p.columns and "quantity" in p.columns:
+            p["risk_inr"] = pd.to_numeric(p["risk_inr"], errors="coerce").fillna(0.0)
+        show_cols = [c for c in ["created_at", "symbol", "score", "entry", "price", "stop_loss", "target", "quantity", "notional", "risk_inr", "status", "reason"] if c in p.columns]
+        st.caption("Each plan is long-only delivery with an ATR stop and sizing within the ₹5,000/trade risk cap. Review manually; place stops in the broker app after any fill.")
+        st.dataframe(p[show_cols].head(100), width="stretch")
+    else:
+        st.info("No trade plans yet. Run: python main.py plan --universe RELIANCE.NS,INFY.NS,HDFCBANK.NS,ITC.NS,LT.NS --interval 15m --min-score 0.40")
 
     # Equity / drawdown
     col1, col2 = st.columns(2)

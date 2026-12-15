@@ -11,25 +11,50 @@ from .mean_reversion import MeanReversionStrategy
 from .orb_vwap import ORBVWAPStrategy
 from .vwap_pullback import VWAPPullbackStrategy
 from .pairs_stat_arb import PairsStatArbStrategy
+from .quality_growth import QualityGrowthStrategy
 from ..core.models import Regime, Signal
 
 
 class EnsembleRouter:
-    def __init__(self, strategy_params: dict[str, dict], regime_allocations: dict[str, dict[str, float]], min_weight: float = 0.05) -> None:
+    def __init__(
+        self,
+        strategy_params: dict[str, dict],
+        regime_allocations: dict[str, dict[str, float]],
+        min_weight: float = 0.05,
+        only: list[str] | None = None,
+    ) -> None:
         self.min_weight = min_weight
         self.regime_allocations = regime_allocations
-        self.strategies: dict[str, BaseStrategy] = {
+        all_strategies: dict[str, BaseStrategy] = {
             "trend_momentum": TrendMomentumStrategy(strategy_params.get("trend_momentum", {})),
             "mean_reversion": MeanReversionStrategy(strategy_params.get("mean_reversion", {})),
             "orb_vwap": ORBVWAPStrategy(strategy_params.get("orb_vwap", {})),
             "vwap_pullback": VWAPPullbackStrategy(strategy_params.get("vwap_pullback", {})),
             "pairs_stat_arb": PairsStatArbStrategy(strategy_params.get("pairs_stat_arb", {})),
+            "quality_growth": QualityGrowthStrategy(strategy_params.get("quality_growth", {})),
         }
+        # Explicit strategy filter (CLI --strategy name1,name2).
+        if only:
+            wanted = {str(name).strip() for name in only if str(name).strip()}
+            unknown = wanted.difference(all_strategies)
+            if unknown:
+                raise ValueError(f"Unknown strategy filter: {sorted(unknown)}")
+            all_strategies = {name: strat for name, strat in all_strategies.items() if name in wanted}
+        # Honour ``enabled: false`` in strategies.yaml instead of silently running it.
+        self.strategies: dict[str, BaseStrategy] = {
+            name: strat for name, strat in all_strategies.items()
+            if bool(strategy_params.get(name, {}).get("enabled", True))
+        }
+        if not self.strategies:
+            self.strategies = all_strategies
 
     def weights_for_regime(self, regime: Regime, performance: dict[str, float] | None = None) -> dict[str, float]:
-        base = dict(self.regime_allocations.get(regime.value, {}))
+        base = {
+            k: float(v) for k, v in self.regime_allocations.get(regime.value, {}).items()
+            if k in self.strategies
+        }
         if not base:
-            # equal weight fallback
+            # equal weight fallback across enabled strategies
             n = len(self.strategies)
             return {k: 1.0 / n for k in self.strategies}
         # blend with rolling Sharpe/perf score if provided

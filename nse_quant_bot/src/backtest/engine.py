@@ -45,6 +45,7 @@ class BacktestConfig:
     ml_prob_threshold: float = 0.55
     max_orders_per_second: int = 9
     mpp_buffer_pct: float = 0.25
+    strategies: Optional[list[str]] = None
 
 
 @dataclass
@@ -71,11 +72,17 @@ class BacktestEngine:
         self.sector_map = universe.get("sector_map", {})
         self.benchmark = universe.get("benchmark", "^NSEI")
 
-    def _make_router(self) -> EnsembleRouter:
+    def _make_router(self, only: Optional[list[str]] = None) -> EnsembleRouter:
         return EnsembleRouter(
             strategy_params=self.strategies_cfg.get("strategies", {}),
             regime_allocations=self.strategies_cfg.get("regime_allocations", {}),
-            min_weight=float(self.strategies_cfg.get("ensemble", {}).get("min_strategy_window", 0.05) or 0.05),
+            min_weight=float(
+                self.strategies_cfg.get("ensemble", {}).get(
+                    "min_strategy_weight",
+                    self.strategies_cfg.get("ensemble", {}).get("min_strategy_window", 0.05),
+                ) or 0.05
+            ),
+            only=only,
         )
 
     def _prepare_df(self, df: pd.DataFrame, benchmark_df: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -102,7 +109,7 @@ class BacktestEngine:
         model: MetaLabeler | None = None,
         telemetry: TelemetryDB | None = None,
     ) -> BacktestResult:
-        router = self._make_router()
+        router = self._make_router(cfg.strategies)
         broker = PaperBroker(cfg.capital, cost_model=IndiaCostModel(**self.settings.get("costs", {})),
                              slippage=SlippageSimulator(
                                  atr_pct_impact=self.settings.get("risk", {}).get("slippage_atr_pct", 0.10),
@@ -183,7 +190,11 @@ class BacktestEngine:
                     continue
                 row = prepared[sym].loc[prepared[sym]["timestamp"] == ts].iloc[-1]
                 atr = float(row.get("atr_14", 0.0) or 0.0)
-                exits.update_position(pos, float(row["high"]), float(row["low"]), float(row["close"]), atr)
+                # Do not evaluate an exit on the same bar the position was opened.
+                # The fill happens at this bar's open; using the same bar's full
+                # high/low to trail or stop would leak future information.
+                if pd.Timestamp(pos.entry_time) == pd.Timestamp(ts_dt):
+                    continue
                 # EOD MIS squareoff
                 if pos.product == Product.MIS and self.session.should_squareoff_mis(ts_dt):
                     exit_order_side = Side.SELL if pos.side == Side.BUY else Side.BUY
@@ -214,6 +225,11 @@ class BacktestEngine:
                             broker.flatten_position(sym, decision.exit_price or float(row["close"]), ts_dt, decision.reason)
                     except Exception:
                         broker.flatten_position(sym, decision.exit_price or float(row["close"]), ts_dt, decision.reason)
+                    continue
+
+                # Update trailing/breakeven only after the exit decision, using
+                # this bar's close for the *next* bar's protection.
+                exits.update_position(pos, float(row["high"]), float(row["low"]), float(row["close"]), atr)
 
             equity_now = broker.equity(mark_prices)
 
@@ -277,7 +293,14 @@ class BacktestEngine:
                             continue
                         # Portfolio guard
                         price_history = {s: d.set_index("timestamp")["close"] for s, d in prepared.items()}
-                        decision = guard.can_open(signal, broker.positions, equity_now, size.risk_amount, price_history)
+                        decision = guard.can_open(
+                            signal,
+                            broker.positions,
+                            equity_now,
+                            size.risk_amount,
+                            price_history,
+                            proposed_notional=size.quantity * float(row["close"]),
+                        )
                         if not decision.allowed:
                             rej = RejectedSignal(timestamp=ts_dt, symbol=sym, side=signal.side, strategy=signal.strategy, reason=decision.reason or RejectReason.REJECTED_POSITION_LIMIT, details=decision.details, regime=ctx.regime, ml_prob=ml_prob)
                             rejections.append(rej)
@@ -307,13 +330,13 @@ class BacktestEngine:
             equity_rows.append({
                 "timestamp": ts_dt,
                 "equity": equity_now,
-                "cash": broker.ledgers[Product.MIS].cash,
+                "cash": broker.cash(),
                 "realized_pnl": realized,
                 "unrealized_pnl": unreal,
                 "drawdown_pct": dd,
             })
             if telemetry:
-                telemetry.log_equity(ts_dt, equity_now, broker.ledgers[Product.MIS].cash, realized, unreal, dd)
+                telemetry.log_equity(ts_dt, equity_now, broker.cash(), realized, unreal, dd)
 
         equity_df = pd.DataFrame(equity_rows)
         trades_df = pd.DataFrame([t.model_dump() for t in broker.trade_logs])

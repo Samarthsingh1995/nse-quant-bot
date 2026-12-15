@@ -10,6 +10,9 @@ set -euo pipefail
 #   ./run_bot.sh backtest-fast   # quick cached-data P/L on 5 symbols
 #   ./run_bot.sh stress
 #   ./run_bot.sh paper
+#   ./run_bot.sh plan            # factor-ranked delivery (CNC) trade plans, no orders
+#   ./run_bot.sh upstox-check    # Upstox sandbox preflight, no orders
+#   ./run_bot.sh execute-plan    # dry-run saved plan (no orders)
 #   ./run_bot.sh ui              # Streamlit graphs dashboard
 #   ./run_bot.sh all        # setup+fetch+train+backtest+stress (no paper loop)
 
@@ -99,6 +102,31 @@ paper() {
   "$PY" main.py paper-live --strategy ensemble --universe nifty50 --interval 5m --poll-seconds 60 --dashboard
 }
 
+plan_cmd() {
+  ensure_venv
+  log "Building reviewable delivery (CNC) trade plans — no orders are sent"
+  "$PY" main.py plan \
+    --universe RELIANCE.NS,INFY.NS,HDFCBANK.NS,ITC.NS,LT.NS \
+    --interval 15m \
+    --capital 500000 \
+    --risk 5000 \
+    --top 10 \
+    --min-score 0.40 \
+    --offline
+}
+
+upstox_check() {
+  ensure_venv
+  log "Upstox sandbox preflight (no orders). Set UPSTOX_ACCESS_TOKEN first."
+  "$PY" main.py upstox-check --sandbox
+}
+
+execute_plan() {
+  ensure_venv
+  log "Dry-running saved trade plan — no orders are sent"
+  "$PY" main.py execute-plan
+}
+
 usage() {
   cat <<'EOF'
 Usage: ./run_bot.sh <command>
@@ -111,6 +139,9 @@ Commands:
   backtest-fast Quick cached-data P/L backtest (5 symbols; recommended first)
   stress        Run Monte Carlo + friction sensitivity stress test
   paper         Run paper-live polling loop (safe, no real orders)
+  plan          Build factor-ranked CNC delivery trade plans (saves reports/trade_plan.*)
+  upstox-check  Verify Upstox sandbox token/profile/funds (no orders)
+  execute-plan  Dry-run saved trade plan (no orders); live is separately gated
   ui            Launch Streamlit dashboard with graphs
   all           Run setup, fetch, train, backtest, stress
 
@@ -130,6 +161,9 @@ case "$cmd" in
   backtest-fast) backtest_fast ;;
   stress)   stress ;;
   paper)    paper ;;
+  plan)     plan_cmd ;;
+  upstox-check) upstox_check ;;
+  execute-plan) execute_plan ;;
   ui)       exec "$ROOT/run_ui.sh" ;;
   all)      setup; fetch; train; backtest; stress ;;
   -h|--help|help) usage ;;

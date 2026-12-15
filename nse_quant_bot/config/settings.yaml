@@ -12,7 +12,7 @@ market:
   holidays: []
 
 execution:
-  product_default: MIS  # MIS or CNC
+  product_default: CNC  # CNC = delivery (recommended); MIS = intraday
   max_orders_per_second: 9
   order_price_protection_pct: 0.25
   default_order_ttl_bars: 1
@@ -55,6 +55,26 @@ alerts:
   telegram_webhook: ""
   discord_webhook: ""
   enabled: false
+
+quant:
+  risk_per_trade_inr: 5000        # hard rupee risk cap per delivery trade
+  max_position_weight_pct: 10.0   # max notional as % of capital
+  stop_atr: 2.0
+  reward_atr: 4.0                 # 1:2 reward:risk
+  min_score: 0.55
+  top_n: 10
+  fundamentals_path: data_cache/fundamentals.csv
+  assumed_win_rate: 0.45          # explicit assumption for risk-of-ruin display
+  assumed_payoff_ratio: 2.0
+
+live:
+  broker: upstox
+  sandbox: true                   # MUST stay true until you have completed paper + sandbox
+  max_risk_per_order_inr: 5000
+  max_order_value_inr: 50000
+  max_open_positions: 5
+  require_manual_confirm: true
+  algo_name: ""                   # set only after broker/exchange approval
 
 dashboard:
   host: "127.0.0.1"

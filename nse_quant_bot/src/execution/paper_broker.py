@@ -28,22 +28,34 @@ class PaperBroker:
     def __init__(self, initial_capital: float, cost_model: IndiaCostModel | None = None, slippage: SlippageSimulator | None = None) -> None:
         self.cost_model = cost_model or IndiaCostModel()
         self.slippage = slippage or SlippageSimulator()
+        # One capital pool. The second ledger starts at zero so equity is not
+        # double-counted when both MIS and CNC products are used.
         self.ledgers = {
             Product.MIS: Ledger(Product.MIS, cash=initial_capital),
-            Product.CNC: Ledger(Product.CNC, cash=initial_capital),
+            Product.CNC: Ledger(Product.CNC, cash=0.0),
         }
         self.positions: dict[str, Position] = {}
         self.trade_logs: list[TradeLog] = []
         self.fills: list[Fill] = []
 
+    def cash(self) -> float:
+        """Total cash across product ledgers."""
+        return float(sum(ledger.cash for ledger in self.ledgers.values()))
+
     def equity(self, mark_prices: dict[str, float] | None = None) -> float:
-        # Use MIS ledger as primary trading equity; include unrealized
-        cash = self.ledgers[Product.MIS].cash
-        unreal = 0.0
+        """Mark-to-market equity.
+
+        Cash already includes the cash paid/received for open positions, so we
+        must add the *signed market value* of each position. Adding only
+        unrealised P/L here would double-count the entry cost and make every
+        new long look like an instant loss.
+        """
+        equity = self.cash()
         for pos in self.positions.values():
             px = (mark_prices or {}).get(pos.symbol, pos.last_price or pos.avg_entry_price)
-            unreal += (px - pos.avg_entry_price) * pos.quantity if pos.side == Side.BUY else (pos.avg_entry_price - px) * pos.quantity
-        return cash + unreal
+            signed_value = px * pos.quantity if pos.side == Side.BUY else -px * pos.quantity
+            equity += signed_value
+        return float(equity)
 
     def try_fill_order(
         self,

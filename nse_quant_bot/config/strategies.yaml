@@ -7,29 +7,33 @@ defaults:
 
 regime_allocations:
   TRENDING_UP:
-    trend_momentum: 0.35
-    orb_vwap: 0.25
-    vwap_pullback: 0.25
+    trend_momentum: 0.30
+    quality_growth: 0.20
+    orb_vwap: 0.20
+    vwap_pullback: 0.15
     mean_reversion: 0.05
     pairs_stat_arb: 0.10
   TRENDING_DOWN:
     trend_momentum: 0.10
+    quality_growth: 0.10
     orb_vwap: 0.10
     vwap_pullback: 0.10
     mean_reversion: 0.20
-    pairs_stat_arb: 0.50
+    pairs_stat_arb: 0.40
   RANGING:
     trend_momentum: 0.05
+    quality_growth: 0.10
     orb_vwap: 0.10
     vwap_pullback: 0.10
-    mean_reversion: 0.45
-    pairs_stat_arb: 0.30
+    mean_reversion: 0.40
+    pairs_stat_arb: 0.25
   HIGH_VOLATILITY:
     trend_momentum: 0.10
+    quality_growth: 0.10
     orb_vwap: 0.15
     vwap_pullback: 0.10
     mean_reversion: 0.15
-    pairs_stat_arb: 0.50
+    pairs_stat_arb: 0.40
 
 strategies:
   trend_momentum:
@@ -64,6 +68,16 @@ strategies:
     entry_z: 2.0
     exit_z: 0.5
     max_half_life_days: 20
+  quality_growth:
+    enabled: true
+    momentum_lookback: 120
+    momentum_skip: 4
+    min_trend_r2: 0.35
+    min_rs: -0.01
+    max_vol_pct: 45.0
+    max_extension_atr: 2.0
+    atr_stop_mult: 2.0
+    atr_target_mult: 4.0
 
 ensemble:
   rolling_sharpe_window: 30

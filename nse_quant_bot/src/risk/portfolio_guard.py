@@ -40,6 +40,7 @@ class PortfolioGuard:
         equity: float,
         proposed_risk_amount: float,
         price_history: dict[str, pd.Series] | None = None,
+        proposed_notional: float | None = None,
     ) -> GuardDecision:
         # already in position for symbol
         if signal.symbol in positions:
@@ -53,9 +54,16 @@ class PortfolioGuard:
         for pos in positions.values():
             if self._sector(pos.symbol) == sector:
                 sector_exposure += abs(pos.quantity * (pos.last_price or pos.avg_entry_price))
-        # proposed exposure approximation
-        proposed_notional = abs((signal.entry_price or 0.0) * (proposed_risk_amount / max(abs((signal.entry_price or 1) - (signal.stop_loss or (signal.entry_price or 1) * 0.99)), 1e-6)))
-        total_sector = sector_exposure + proposed_notional
+        # Use the actual sized notional when the caller provides it. The old
+        # fallback inferred notional from risk/stop-distance, which exploded for
+        # tight ATR stops and rejected every trade at the sector cap.
+        if proposed_notional is None:
+            stop_distance = max(
+                abs((signal.entry_price or 1.0) - (signal.stop_loss or (signal.entry_price or 1.0) * 0.99)),
+                1e-6,
+            )
+            proposed_notional = abs((signal.entry_price or 0.0) * (proposed_risk_amount / stop_distance))
+        total_sector = sector_exposure + abs(proposed_notional)
         if equity > 0 and (total_sector / equity) * 100.0 > self.max_sector_exposure_pct:
             return GuardDecision(False, RejectReason.REJECTED_SECTOR_CAP, f"sector={sector} exposure>{self.max_sector_exposure_pct}%")
 
